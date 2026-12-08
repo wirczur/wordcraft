@@ -91,11 +91,11 @@ pub(crate) fn open_from_server(s: &mut Session, v: &Value) -> CmdResult {
         }
     };
     let fetched = fetch(&url)?;
-    let dir = std::env::temp_dir().join("craft-storage");
-    std::fs::create_dir_all(&dir).map_err(|e| CmdError::Failed(format!("cannot create {}: {e}", dir.display())))?;
-    let path = dir.join(&fetched.name);
-    std::fs::write(&path, &fetched.bytes).map_err(|e| CmdError::Failed(format!("cannot write {}: {e}", path.display())))?;
-    let mut out = super::file::open(s, &json!({"path": path.to_string_lossy()}))?;
+    // Zapis idzie przez bramkę `io` (zasada: komendy nie dotykają systemu plików same).
+    let path = std::env::temp_dir().join(format!("craft-storage-{}", fetched.name));
+    let path_text = path.to_string_lossy().into_owned();
+    crate::io::write_file(&path_text, &fetched.bytes).map_err(CmdError::Failed)?;
+    let mut out = super::file::open(s, &json!({"path": path_text}))?;
     if let Some(o) = out.as_object_mut() {
         o.insert("etag".into(), json!(fetched.etag));
         o.insert("writeToken".into(), json!(fetched.write_token));
