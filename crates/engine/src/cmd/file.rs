@@ -98,6 +98,7 @@ pub fn specs() -> Vec<CommandSpec> {
             .key("Mod+S / Shift+F12 / Alt+Shift+F2")
             .params(r#"{"path"?: string (required with `copy`), "password"?: string (encrypt this and later saves with it, as file.encrypt does), "markup"?: bool (Print Markup for a PDF, PNG, HTML, Markdown or text copy: comments shown; default file.printMarkup), "format"?: "wordml2003" (an .xml file as a Word 2003 XML Document) | "flatopc" (as a Word XML Document, the default; saving over a Word 2003 XML file keeps that format), "strict"?: bool (a .pdf or .png only: refuse, writing nothing, if a character can't be drawn or a picture is missing; see file.strictReport), "metricFontNotices"?: bool (for a native PDF save, include the output's [core family, drawn family] pairs in the result), "copy"?: bool (write a copy at `path`, as File › Export does: the document keeps its own file, unsaved changes and save stamps; not with `password`), "ifUnchanged"?: bool (AutoSave: refuse, writing nothing, if the document's own file was changed or removed by another program since it was opened or saved here)}"#)
             .pure(),
+        CommandSpec::new("file.openFromServer", "Open from Server", "File", crate::cmd::server_save::open_from_server).params(r#"{"url": string (GET …/api/launch/{token}, a one-time link from craft-server)}"#).pure(),
         CommandSpec::new("file.saveToServer", "Save to Server", "File", crate::cmd::server_save::save_to_server).params(r#"{"url": string (PUT …/api/files/{id}), "token": string (write token), "etag": string (version the document was opened at, e.g. "v3"), "name": string (file name with extension)}"#).pure(),
         CommandSpec::new("file.saveAs", "Save As", "File", save_as).key(super::mac_or("F12 / Mod+Shift+S", "F12 / Alt+F2")).params(r#"{"path": string, "password"?: string, "markup"?: bool, "format"?: string (as file.save), "strict"?: bool (as file.save), "copy"?: bool (as file.save)}"#).pure(),
         // Pure: the password must not land in Repeat or a recorded macro, and it isn't an edit
@@ -245,7 +246,7 @@ pub(crate) fn normal_document(s: &Session) -> Document {
 /// Open a document, using the saved proofing default only for plain text and Markdown. A file
 /// that is already open becomes the active document instead (`"alreadyOpen": true`). The file
 /// replaces an untouched blank document; otherwise it opens beside the open documents.
-fn open(s: &mut Session, v: &Value) -> CmdResult {
+pub(crate) fn open(s: &mut Session, v: &Value) -> CmdResult {
     let Some(path) = p::str(v, "path") else {
         s.push_ui_request(json!({"open": "openFile"}));
         return sel_result(s);

@@ -42,6 +42,82 @@ pub(crate) fn put(_url: &str, _token: &str, _etag: &str, _bytes: &[u8]) -> Resul
     Err(CmdError::Disabled("Save to Server is not available in the web build yet".into()))
 }
 
+/// File › Open from Server (eksperyment): pobiera plik przez `GET /api/launch/{token}`, zapisuje
+/// go w katalogu tymczasowym pod nazwą z `X-File-Name` i otwiera zwykłym `file.open`. Zwraca też
+/// `etag` i token zapisu, żeby kolejny `file.saveToServer` miał wszystko, czego potrzebuje.
+pub(crate) fn open_from_server(s: &mut Session, v: &Value) -> CmdResult {
+    let url = p::str(v, "url").ok_or_else(|| CmdError::Params("`url` is required: GET …/api/launch/{token}".into()))?;
+    let fetched = fetch(url)?;
+    let dir = std::env::temp_dir().join("craft-storage");
+    std::fs::create_dir_all(&dir).map_err(|e| CmdError::Failed(format!("cannot create {}: {e}", dir.display())))?;
+    let path = dir.join(&fetched.name);
+    std::fs::write(&path, &fetched.bytes).map_err(|e| CmdError::Failed(format!("cannot write {}: {e}", path.display())))?;
+    let path_text = path.to_string_lossy().into_owned();
+    let mut out = super::file::open(s, &json!({"path": path_text}))?;
+    if let Some(o) = out.as_object_mut() {
+        o.insert("etag".into(), json!(fetched.etag));
+        o.insert("writeToken".into(), json!(fetched.write_token));
+    }
+    Ok(out)
+}
+
+pub(crate) struct Fetched {
+    pub bytes: Vec<u8>,
+    pub name: String,
+    pub etag: String,
+    pub write_token: String,
+}
+
+/// Pobiera plik z tokenu jednorazowego. Nazwa z `X-File-Name` jest procent-kodowana, a ścieżka
+/// zostaje samą nazwą pliku (bez katalogów).
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn fetch(url: &str) -> Result<Fetched, CmdError> {
+    let mut resp =
+        ureq::get(url).config().http_status_as_error(false).build().call().map_err(|e| CmdError::Failed(format!("download failed: {e}")))?;
+    match resp.status().as_u16() {
+        200..=299 => {}
+        401 => return Err(CmdError::Failed("the launch link has expired or was already used".into())),
+        code => return Err(CmdError::Failed(format!("the server answered {code}"))),
+    }
+    let header = |name: &str| resp.headers().get(name).and_then(|h| h.to_str().ok()).unwrap_or_default().to_string();
+    let raw_name = header("x-file-name");
+    let name = std::path::Path::new(&percent_decode(&raw_name))
+        .file_name()
+        .and_then(|n| n.to_str())
+        .filter(|n| !n.is_empty())
+        .ok_or_else(|| CmdError::Failed("the server sent no usable file name".into()))?
+        .to_string();
+    let etag = header("etag");
+    let write_token = header("x-write-token");
+    let bytes = resp.body_mut().read_to_vec().map_err(|e| CmdError::Failed(format!("download interrupted: {e}")))?;
+    Ok(Fetched { bytes, name, etag, write_token })
+}
+
+#[cfg(target_arch = "wasm32")]
+pub(crate) fn fetch(_url: &str) -> Result<Fetched, CmdError> {
+    Err(CmdError::Disabled("Open from Server is not available in the web build yet".into()))
+}
+
+/// Dekodowanie %XX w nazwie pliku (jak w craft-server: nie-alfanumeryczne bajty są kodowane).
+pub(crate) fn percent_decode(s: &str) -> String {
+    let bytes = s.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%'
+            && i + 2 < bytes.len()
+            && let Some(v) = std::str::from_utf8(&bytes[i + 1..i + 3]).ok().and_then(|h| u8::from_str_radix(h, 16).ok())
+        {
+            out.push(v);
+            i += 3;
+            continue;
+        }
+        out.push(bytes[i]);
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
 #[cfg(test)]
 mod tests {
     use super::put;
@@ -73,6 +149,13 @@ mod tests {
         assert!(request.starts_with("put /api/files/abc"));
         assert!(request.contains("authorization: bearer tok-123"));
         assert!(request.contains("if-match: \"v3\""));
+    }
+
+    #[test]
+    fn percent_decoding_restores_the_name() {
+        assert_eq!(super::percent_decode("Umowa%20Q3%20%C5%82%C3%B3d%C5%BA.docx"), "Umowa Q3 łódź.docx");
+        assert_eq!(super::percent_decode("plain.xlsx"), "plain.xlsx");
+        assert_eq!(super::percent_decode("broken%2"), "broken%2");
     }
 
     #[test]
