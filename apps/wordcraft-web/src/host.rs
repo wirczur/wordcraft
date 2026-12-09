@@ -215,4 +215,9 @@ impl Files for HostedFiles {
     fn browser_saves(&self) -> bool {
         false
     }
+
+    /// The page keeps the file it opened: a save or AutoSave overwrites that file through the bridge.
+    fn saves_to_page(&self) -> bool {
+        true
+    }
 }
