@@ -126,7 +126,8 @@ pub fn start() {
                     let requests = crate::api::install(ctx.clone());
                     let mut app =
                         WordApp::new(session, services).with_host(host).with_settings(settings.clone()).with_control(ControlChannel::new(requests));
-                    app.autosave = false;
+                    // In host mode AutoSave writes through the bridge; standalone web keeps it off.
+                    app.autosave = app_bridge.is_some();
                     app.tell_about_font_downloads();
                     // A region chosen in File › Options replaces the browser's for the first blank
                     // document too (#838).
