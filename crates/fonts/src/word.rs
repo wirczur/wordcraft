@@ -49,6 +49,8 @@ pub fn uses_generic_serif_or_monospace_fallback(family: &str) -> bool {
 const SANS: &[&str] = &["Carlito", "Helvetica Neue", "Arial", "Liberation Sans", "Noto Sans", "DejaVu Sans", "Source Sans 3"];
 const SERIF: &[&str] = &["Caladea", "Times New Roman", "Liberation Serif", "Georgia", "Noto Serif", "DejaVu Serif", "Source Serif 4"];
 const MONO: &[&str] = &["Courier New", "Liberation Mono", "Cousine", "Menlo", "Consolas", "DejaVu Sans Mono", "JetBrains Mono"];
+const ARIAL_NARROW: &[&str] = &["Liberation Sans Narrow", "Liberation Sans", "Arimo", "Carlito", "Source Sans 3"];
+const CENTURY_GOTHIC: &[&str] = &["URW Gothic", "Avant Garde", "Noto Sans", "DejaVu Sans", "Source Sans 3"];
 
 /// Word's symbol fonts (Symbol, Wingdings…) are proprietary: their characters are drawn as their
 /// Unicode equivalents (`wordcraft_doc::symbol_fonts`) from these faces or any face that has them.
@@ -172,6 +174,8 @@ fn substitutes_by_name(family: &str) -> (&'static [&'static str], bool) {
         "palatino linotype" | "book antiqua" | "palatino" => (PALATINO, true),
         "arial" | "helvetica" | "arial nova" => (ARIAL, true),
         "arial unicode ms" => (ARIAL_UNICODE, true),
+        "arial narrow" => (ARIAL_NARROW, true),
+        "century gothic" => (CENTURY_GOTHIC, true),
         "times new roman" | "times" => (TIMES, true),
         "courier new" | "courier" | "consolas" | "lucida console" | "cascadia code" | "cascadia mono" => (MONO, true),
         "symbol" | "wingdings" | "wingdings 2" | "wingdings 3" | "segoe ui symbol" | "webdings" => (SYMBOL, true),
@@ -328,6 +332,8 @@ const METRIC_TWINS: &[&[&str]] = &[
     &["Calibri", "Carlito"],
     &["Cambria", "Caladea"],
     &["Palatino Linotype", "Palatino", "Book Antiqua", "TeX Gyre Pagella", "P052", "URW Palladio L", "Palladio"],
+    &["Arial Narrow", "Liberation Sans Narrow"],
+    &["Century Gothic", "URW Gothic"],
 ];
 
 /// The fonts that measure like `family` ([`METRIC_TWINS`]), in the order they are tried, without
@@ -934,7 +940,16 @@ mod tests {
         assert!(!metric_compatible("Calibri", "Helvetica Neue"));
         assert!(!metric_compatible("Open Sans", "Carlito"));
         assert!(!metric_compatible("Times New Roman", "Times"));
+        assert!(metric_compatible("Arial Narrow", "Liberation Sans Narrow"));
+        assert!(metric_compatible("Century Gothic", "URW Gothic"));
         assert_eq!(metric_twins("arial").collect::<Vec<_>>(), ["Liberation Sans", "Helvetica", "Arimo"]);
+    }
+
+    #[test]
+    fn narrow_arial_and_century_gothic_try_their_clones_first() {
+        assert_eq!(substitutes("Arial Narrow")[0], "Liberation Sans Narrow");
+        assert_eq!(substitutes("Century Gothic")[0], "URW Gothic");
+        assert!(has_named_substitutes("Century Gothic"));
     }
 
     #[test]
