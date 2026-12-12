@@ -490,7 +490,13 @@ impl WordApp {
         // `file.open` without a path only asks for the picker, and `data` that isn't a string is
         // ignored (the file is read from disk).
         if id == "file.open" && params.get("path").and_then(Value::as_str).is_some() && v.get("alreadyOpen").and_then(Value::as_bool) == Some(false) {
-            self.read_from = if params.get("data").and_then(Value::as_str).is_some() { None } else { self.session.path.clone() };
+            let from_bytes = params.get("data").and_then(Value::as_str).is_some();
+            self.read_from = if from_bytes { None } else { self.session.path.clone() };
+            // A page that hosts the app keeps the file it sent, so that file counts as saved here
+            // and AutoSave may write it back through the page.
+            if from_bytes && self.host.files().saves_to_page() {
+                self.autosave_path = self.session.path.clone();
+            }
         }
     }
 

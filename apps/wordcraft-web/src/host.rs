@@ -210,7 +210,14 @@ impl Files for HostedFiles {
         false
     }
 
+    /// A host page writes the file through the bridge (an overwrite of the opened file is a
+    /// save the host keeps), so AutoSave may run here; a copy or Save As is never an AutoSave.
     fn browser_saves(&self) -> bool {
+        false
+    }
+
+    /// The page keeps the file it opened: a save or AutoSave overwrites that file through the bridge.
+    fn saves_to_page(&self) -> bool {
         true
     }
 }
