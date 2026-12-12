@@ -777,7 +777,10 @@ impl WordApp {
     pub(crate) fn autosave_tick(&mut self, now: f64) {
         if self.autosaves() && self.session.dirty && now - self.last_autosave > 2500.0 && self.canvas.glide.since_restart_ms(now) > 1500.0 {
             self.last_autosave = now;
-            if let Err(e) = self.session.run("file.save", &json!({"ifUnchanged": true})) {
+            // A file the hosting page sent has no disk record to check against (`disk_stamp`); the
+            // page's own version check (If-Match) guards that write instead.
+            let page_checks = self.host.files().saves_to_page();
+            if let Err(e) = self.session.run("file.save", &json!({"ifUnchanged": !page_checks})) {
                 log::warn!("AutoSave failed: {e}");
                 self.autosave_path = None;
                 self.autosave_choice = None;
