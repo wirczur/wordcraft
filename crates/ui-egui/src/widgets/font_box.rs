@@ -108,7 +108,10 @@ impl WordApp {
         if let Some(catalog) = &self.font_catalog {
             return Arc::clone(catalog);
         }
-        Arc::clone(Catalog::global())
+        let catalog = Catalog::global();
+        #[cfg(target_arch = "wasm32")]
+        add_embedded_fonts(catalog);
+        Arc::clone(catalog)
     }
 
     /// The font pickers' remembered state: stars and the one recent-fonts list.
@@ -120,4 +123,18 @@ impl WordApp {
     pub(crate) fn set_font_picker_settings(&mut self, settings: FontPickerSettings) {
         self.ui.font_picker = settings;
     }
+}
+
+/// The web build has no system fonts or font store, so its catalog lists the fonts compiled into the app: the bundled
+/// ones and the craft-fonts faces the web build embeds. They are the fonts the page can draw with.
+#[cfg(target_arch = "wasm32")]
+fn add_embedded_fonts(catalog: &Catalog) {
+    static ADDED: std::sync::Once = std::sync::Once::new();
+    ADDED.call_once(|| {
+        let craft = wordcraft_fonts::CRAFT_FONTS.iter().map(|f| f.bytes);
+        for bytes in wordcraft_fonts::bundled().iter().copied().chain(craft) {
+            // Every one is a font (the app draws with them), so `NotAFont` can't happen here.
+            let _ = catalog.add_static(bytes, craft::font_manager::craft_font_catalog::Source::Bundled);
+        }
+    });
 }
