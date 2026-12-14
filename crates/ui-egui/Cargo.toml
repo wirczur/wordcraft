@@ -17,7 +17,7 @@ craft = { workspace = true, features = [
     "text-find", "web-api", "web-host", "window",
 ] }
 craft-html = { workspace = true }
-craft-fonts-build = { git = "https://github.com/wirczur/craft-libs", rev = "ee7300ff56c41072b70c2734347a52ce2715664a" }
+craft-fonts-build = { git = "https://github.com/wirczur/craft-libs", rev = "56139dd0b0f186dedb6a165443642485a0f36e62" }
 wordcraft-geom = { workspace = true, features = ["image"] }
 wordcraft-doc = { workspace = true }
 wordcraft-fonts = { workspace = true }
@@ -73,11 +73,13 @@ eframe = { workspace = true, features = ["default_fonts", "wgpu", "accesskit", "
 craft-zip = { workspace = true }
 # The window tests' frame driver for child viewports; it is not part of the `craft` facade.
 craft-ui-test-kit = { workspace = true }
+# Shared test-skip helper under `CRAFT_FONTS_REQUIRED`.
+craft-testkit = { workspace = true }
 # The interface tests' fixture and access tree (`craft::ui::testing`).
 craft = { workspace = true, features = ["ui-testing"] }
 
 [build-dependencies]
-craft-fonts-build = { git = "https://github.com/wirczur/craft-libs", rev = "ee7300ff56c41072b70c2734347a52ce2715664a", features = ["subset"] }
+craft-fonts-build = { git = "https://github.com/wirczur/craft-libs", rev = "56139dd0b0f186dedb6a165443642485a0f36e62", features = ["subset"] }
 serde_json = { workspace = true }
 toml = "1"
 
