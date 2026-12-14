@@ -1,0 +1,69 @@
+# Buduje aplikację webową (WASM, Trunk) i publikuje obraz z plikami statycznymi w GHCR.
+# Uruchamia się po pushu na main albo ręcznie (Actions › Obraz Docker › Run workflow, wybierz gałąź).
+# Tag obrazu: nazwa gałęzi z "/" zamienionym na "-" (fix/web-font-list → fix-web-font-list) oraz sha-<commit>.
+name: Obraz Docker
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: image-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  BUILD_DIR: apps/wordcraft-web
+  IMAGE: ghcr.io/${{ github.repository_owner }}/wordcraft-web
+
+jobs:
+  image:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Rust i cel WASM
+        run: rustup target add wasm32-unknown-unknown && rustup show active-toolchain
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: wasm
+
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: trunk
+
+      - name: Budowanie WASM
+        working-directory: ${{ env.BUILD_DIR }}
+        env:
+          CARGO_NET_RETRY: "10"
+          CARGO_NET_GIT_FETCH_WITH_CLI: "true"
+        run: trunk build --release --public-url ./ --dist "$GITHUB_WORKSPACE/ctx/site"
+
+      - name: Kontekst obrazu i tagi
+        id: tag
+        run: |
+          cp .github/image/Caddyfile .github/image/Dockerfile ctx/
+          echo "ref=$(printf '%s' "$GITHUB_REF_NAME" | tr '/' '-' | tr -c 'A-Za-z0-9_.-' '-')" >> "$GITHUB_OUTPUT"
+          echo "sha=${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: docker/build-push-action@v6
+        with:
+          context: ctx
+          push: true
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+          tags: |
+            ${{ env.IMAGE }}:${{ steps.tag.outputs.ref }}
+            ${{ env.IMAGE }}:sha-${{ steps.tag.outputs.sha }}
